@@ -1,0 +1,104 @@
+
+# ==========================================
+# PYTHON
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# ==========================================
+# UV / VIRTUAL ENVIRONMENTS
+# ==========================================
+.venv/
+venv/
+env/
+genv/
+tenvv/
+enterprise_env/
+uv-venv/
+
+# ==========================================
+# BUILD & DISTRIBUTION
+# ==========================================
+build/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ==========================================
+# ENVIRONMENT VARIABLES & SECRETS
+# ==========================================
+.env
+.env.*
+!.env.example
+
+# ==========================================
+# VECTOR DATABASE & LOCAL INDEXES
+# ==========================================
+index.faiss
+metadata.pkl
+qdrant_storage/
+storage/
+chroma/
+chroma_db/
+*.sqlite
+*.sqlite3
+
+# ==========================================
+# DATA & UPLOADS
+# ==========================================
+data/
+dataset/
+datasets/
+uploads/
+*.pdf
+*.docx
+*.pptx
+*.csv
+*.xlsx
+
+# ==========================================
+# LOGS & OBSERVABILITY
+# ==========================================
+*.log
+.logfire/
+logfire/
+logs/
+.logfire
+
+# ==========================================
+# IDEs & EDITORS
+# ==========================================
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ==========================================
+# OS FILES
+# ==========================================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==========================================
+# AI CODING TOOLS
+# ==========================================
+.claude/
+.cursor/
+.antigravity/
+
+# ==========================================
+# PROJECT-SPECIFIC
+# ==========================================
+commands.md
