@@ -2,6 +2,7 @@ import time
 import logfire
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from app.config import settings
+from app.diagnostics import get_upstream_status_code, log_backend_failure
 
 
 BATCH_SIZE = 50
@@ -10,6 +11,21 @@ _FALLBACK_DIM = 768  # all-mpnet-base-v2
 
 _active_model = None
 _model_type: str | None = None  # "gemini" or "fallback"
+
+
+def _is_retryable_gemini_error(exc: Exception) -> bool:
+    status_code = get_upstream_status_code(exc)
+    if status_code in (408, 429, 500, 502, 503, 504):
+        return True
+
+    current: BaseException | None = exc
+    visited: set[int] = set()
+    while current is not None and id(current) not in visited:
+        visited.add(id(current))
+        if isinstance(current, (TimeoutError, ConnectionError)):
+            return True
+        current = current.__cause__ or current.__context__
+    return False
 
 
 def _probe_gemini():
@@ -22,14 +38,15 @@ def _probe_gemini():
         model.embed_query("probe")
         logfire.info("Gemini embeddings ready (gemini-embedding-2-preview,3072-dim).")
         return model
-    except Exception as e:
-        logfire.info(f"Gemini probe failed: {e}. Will use sentence-transformers fallback.")
+    except Exception as exc:
+        log_backend_failure("gemini_embedding_probe", exc)
+        logfire.info("Gemini embedding unavailable; using the local fallback.")
         return None
 
 def _load_fallback():
-    from sentence_transformers import Sentence_transformer
-    logfire.info("Loading sentence-transformes fallback (all-mpnet-base-v2,768 dim).")
-    return Sentence_transformer("all-mpnet-base-v2")
+    from sentence_transformers import SentenceTransformer
+    logfire.info("Loading sentence-transformers fallback (all-mpnet-base-v2,768 dim).")
+    return SentenceTransformer("all-mpnet-base-v2")
     
 
 
@@ -61,26 +78,46 @@ def _embed_batch(batch: list[str]) -> list[list[float]]:
         for attempt in range(4):
             try:
                 return _active_model.embed_documents(batch)
-            except Exception as e:
-                err=str(e).lower()
-                is_rate_limit=any(x in err for x in ("429","rate","quota","resource_exhausted"))
-                if is_rate_limit and attempt<3:
+            except Exception as exc:
+                if _is_retryable_gemini_error(exc) and attempt < 3:
                     wait=2**attempt
-                    logfire.warning(f"Gemini rate limit hit - retrying in {wait}s"
-                                    f"(attempt {attempt+1}/4).")
+                    logfire.warning(
+                        "Transient Gemini embedding failure; retrying",
+                        attempt=attempt + 1,
+                        retry_in_seconds=wait,
+                        upstream_status_code=get_upstream_status_code(exc),
+                    )
                     time.sleep(wait)
                 else:
-                    logfire.error(f"Gemini embedding failed: {e}")
+                    log_backend_failure("gemini_embedding", exc)
                     raise
-        raise RuntimeError("Gemini rate limit presisted after 4 attempts.")
+        raise RuntimeError("Gemini embedding failed after 4 attempts.")
     else:
         return _active_model.encode(batch,show_progress_bar=False).tolist()
         
 
 def embed_query(query: str) -> list[float]:
+    if not query.strip():
+        raise ValueError("Query embedding requires non-empty text.")
     _init()
     if _model_type=="gemini":
-        return _active_model.embed_query(query)
+        for attempt in range(4):
+            try:
+                return _active_model.embed_query(query)
+            except Exception as exc:
+                if _is_retryable_gemini_error(exc) and attempt < 3:
+                    wait = 2**attempt
+                    logfire.warning(
+                        "Transient Gemini query embedding failure; retrying",
+                        attempt=attempt + 1,
+                        retry_in_seconds=wait,
+                        upstream_status_code=get_upstream_status_code(exc),
+                    )
+                    time.sleep(wait)
+                else:
+                    log_backend_failure("gemini_query_embedding", exc)
+                    raise
+        raise RuntimeError("Gemini query embedding failed after 4 attempts.")
     return _active_model.encode([query][0]).tolist()
 
 

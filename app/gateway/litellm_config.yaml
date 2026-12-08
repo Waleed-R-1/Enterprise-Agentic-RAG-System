@@ -1,0 +1,32 @@
+
+model_list:
+  - model_name: rag-primary
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+
+  - model_name: rag-fallback
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_FALLBACK_API_KEY
+
+router_settings:
+  retry_policy:
+    RateLimitErrorRetries: 2
+    ServiceUnavailableErrorRetries: 2
+    DefaultRetries: 0
+    NotFoundErrorRetries: 0
+    AuthenticationErrorRetries: 0
+
+  fallbacks:
+    - rag-primary: [rag-fallback]
+
+litellm_settings:
+  request_timeout: 60
+  cache: true
+  cache_params:
+    type: local
+    ttl: 600
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
